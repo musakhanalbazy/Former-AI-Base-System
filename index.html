@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Farmer AI Assistant</title>
+
+    <!-- AWS SDK -->
+    <script src="https://sdk.amazonaws.com/js/aws-sdk-2.1691.0.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: system-ui, sans-serif;
+            background: #f4f6f0;
+            color: #1a1a1a;
+            min-height: 100vh;
+        }
+
+        header {
+            background: #2d6a4f;
+            color: white;
+            padding: 18px 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        header h1 {
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        header span {
+            font-size: 26px;
+        }
+
+        .container {
+            max-width: 720px;
+            margin: 32px auto;
+            padding: 0 16px;
+        }
+
+        /* STATUS BANNER */
+        #status-banner {
+            display: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            margin-bottom: 16px;
+            font-weight: 500;
+        }
+
+        #status-banner.info {
+            background: #e0f0ff;
+            color: #0c447c;
+            display: block;
+        }
+
+        #status-banner.success {
+            background: #e8f5e9;
+            color: #1b5e20;
+            display: block;
+        }
+
+        #status-banner.error {
+            background: #fdecea;
+            color: #7f1d1d;
+            display: block;
+        }
+
+        /* TABS */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            background: #e8ede4;
+            border-radius: 10px;
+            padding: 4px;
+            margin-bottom: 20px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 10px 0;
+            border: none;
+            background: transparent;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            color: #5f5e5a;
+            transition: all 0.2s;
+        }
+
+        .tab-btn.active {
+            background: white;
+            color: #2d6a4f;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .tab-panel {
+            display: none;
+        }
+
+        .tab-panel.active {
+            display: block;
+        }
+
+        /* CARD */
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            border: 1px solid #e0e4da;
+        }
+
+        .card h2 {
+            font-size: 16px;
+            font-weight: 600;
+            color: #2d6a4f;
+            margin-bottom: 18px;
+        }
+
+        /* INPUTS */
+        .upload-area {
+            border: 2px dashed #b7c9b0;
+            border-radius: 10px;
+            padding: 32px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+            margin-bottom: 16px;
+        }
+
+        .upload-area:hover {
+            border-color: #2d6a4f;
+            background: #f4f9f5;
+        }
+
+        .upload-area input {
+            display: none;
+        }
+
+        .upload-area .icon {
+            font-size: 36px;
+            margin-bottom: 8px;
+        }
+
+        .upload-area p {
+            font-size: 14px;
+            color: #5f5e5a;
+        }
+
+        .upload-area .filename {
+            margin-top: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #2d6a4f;
+        }
+
+        /* PREVIEW */
+        #photo-preview {
+            display: none;
+            width: 100%;
+            max-height: 240px;
+            object-fit: contain;
+            border-radius: 8px;
+            border: 1px solid #e0e4da;
+            margin-bottom: 16px;
+        }
+
+        /* BUTTONS */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 11px 22px;
+            border-radius: 8px;
+            border: none;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: opacity 0.2s, background 0.2s;
+        }
+
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: #2d6a4f;
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #1f4f3a;
+        }
+
+        .btn-danger {
+            background: #c0392b;
+            color: white;
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            background: #922b21;
+        }
+
+        .btn-outline {
+            background: transparent;
+            color: #2d6a4f;
+            border: 1.5px solid #2d6a4f;
+        }
+
+        .btn-outline:hover:not(:disabled) {
+            background: #f4f9f5;
+        }
+
+        /* RECORD BUTTON */
+        #record-btn {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            border: 3px solid #2d6a4f;
+            background: white;
+            font-size: 30px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 12px;
+            transition: all 0.2s;
+        }
+
+        #record-btn.recording {
+            background: #fdecea;
+            border-color: #c0392b;
+            animation: pulse 1.2s infinite;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.3);
+            }
+
+            50% {
+                box-shadow: 0 0 0 10px rgba(192, 57, 43, 0);
+            }
+        }
+
+        .record-section {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        #record-status {
+            font-size: 13px;
+            color: #5f5e5a;
+            margin-top: 6px;
+        }
+
+        #record-timer {
+            font-size: 22px;
+            font-weight: 600;
+            color: #c0392b;
+            min-height: 30px;
+        }
+
+        /* WAVEFORM */
+        #waveform {
+            width: 100%;
+            height: 50px;
+            border-radius: 6px;
+            background: #f4f6f0;
+            margin-bottom: 16px;
+            display: none;
+        }
+
+        /* WEATHER INPUTS */
+        .field-row {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
+        }
+
+        .field {
+            flex: 1;
+            min-width: 140px;
+        }
+
+        .field label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            color: #444;
+            margin-bottom: 5px;
+        }
+
+        .field input,
+        .field select {
+            width: 100%;
+            padding: 9px 12px;
+            border: 1.5px solid #d0d8ca;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .field input:focus,
+        .field select:focus {
+            border-color: #2d6a4f;
+        }
+
+        /* PROGRESS BAR */
+        .progress-wrap {
+            display: none;
+            margin: 12px 0;
+        }
+
+        .progress-wrap.show {
+            display: block;
+        }
+
+        .progress-bar-bg {
+            height: 6px;
+            background: #e0e4da;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: #2d6a4f;
+            border-radius: 3px;
+            transition: width 0.3s;
+            width: 0%;
+        }
+
+        .progress-label {
+            font-size: 12px;
+            color: #5f5e5a;
+            margin-top: 4px;
+        }
+
+        /* S3 RESULT BOX */
+        .s3-result {
+            display: none;
+            background: #e8f5e9;
+            border: 1px solid #a5d6a7;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-top: 14px;
+            font-size: 13px;
+        }
+
+        .s3-result.show {
+            display: block;
+        }
+
+        .s3-result .label {
+            font-weight: 600;
+            color: #1b5e20;
+            margin-bottom: 6px;
+        }
+
+        .s3-result .key {
+            font-family: monospace;
+            font-size: 12px;
+            color: #2e7d32;
+            word-break: break-all;
+            background: #f1f8f1;
+            padding: 6px 10px;
+            border-radius: 5px;
+            margin-top: 4px;
+        }
+
+        .s3-result .meta {
+            color: #388e3c;
+            margin-top: 6px;
+            font-size: 12px;
+        }
+
+        /* API RESULT */
+        .api-result {
+            display: none;
+            background: #f4f9f5;
+            border: 1px solid #b7c9b0;
+            border-radius: 8px;
+            padding: 16px;
+            margin-top: 14px;
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        .api-result.show {
+            display: block;
+        }
+
+        .api-result .q {
+            font-weight: 600;
+            color: #2d6a4f;
+            margin-bottom: 6px;
+        }
+
+        .api-result .a {
+            color: #1a1a1a;
+        }
+
+        /* DIVIDER */
+        .divider {
+            border: none;
+            border-top: 1px solid #e0e4da;
+            margin: 20px 0;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        footer {
+            text-align: center;
+            padding: 24px;
+            font-size: 12px;
+            color: #888;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <span>🌾</span>
+        <h1>Farmer AI Assistant</h1>
+    </header>
+
+    <div class="container">
+
+        <div id="status-banner"></div>
+
+        <!-- TABS -->
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('crop')">Crop Disease</button>
+            <button class="tab-btn" onclick="switchTab('voice')">Voice Q&A</button>
+            <button class="tab-btn" onclick="switchTab('weather')">Weather Advice</button>
+        </div>
+
+        <!-- ════════════════ TAB 1: CROP DISEASE ════════════════ -->
+        <div id="tab-crop" class="tab-panel active">
+            <div class="card">
+                <h2>Crop Disease Detection</h2>
+
+                <div class="upload-area" onclick="document.getElementById('cropFileInput').click()">
+                    <input type="file" id="cropFileInput" accept="image/*" onchange="onPhotoSelected(event)">
+                    <div class="icon">📷</div>
+                    <p>Click to select or take a photo of your crop</p>
+                    <div class="filename" id="photo-filename"></div>
+                </div>
+
+                <img id="photo-preview" alt="Crop preview">
+
+                <div class="progress-wrap" id="photo-progress">
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" id="photo-progress-fill"></div>
+                    </div>
+                    <div class="progress-label" id="photo-progress-label">Uploading...</div>
+                </div>
+
+                <div class="btn-row">
+                    <button class="btn btn-primary" id="upload-photo-btn" onclick="uploadPhoto()" disabled>
+                        Upload to S3
+                    </button>
+                    <button class="btn btn-outline" id="analyze-btn" onclick="analyzePhoto()" disabled>
+                        Analyze Crop
+                    </button>
+                </div>
+
+                <div class="s3-result" id="photo-s3-result">
+                    <div class="label">✅ Saved to S3</div>
+                    <div class="key" id="photo-s3-key"></div>
+                    <div class="meta" id="photo-s3-meta"></div>
+                </div>
+
+                <div class="api-result" id="crop-api-result">
+                    <div class="q">AI Analysis</div>
+                    <div class="a" id="crop-analysis-text"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════════ TAB 2: VOICE Q&A ════════════════ -->
+        <div id="tab-voice" class="tab-panel">
+            <div class="card">
+                <h2>Voice Question</h2>
+
+                <div class="record-section">
+                    <button id="record-btn" onclick="toggleRecord()">🎙️</button>
+                    <div id="record-timer"></div>
+                    <div id="record-status">Tap the mic to start recording</div>
+                </div>
+
+                <canvas id="waveform"></canvas>
+
+                <div class="progress-wrap" id="audio-progress">
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" id="audio-progress-fill"></div>
+                    </div>
+                    <div class="progress-label" id="audio-progress-label">Uploading audio...</div>
+                </div>
+
+                <div class="btn-row">
+                    <button class="btn btn-primary" id="upload-audio-btn" onclick="uploadAudio()" disabled>
+                        Upload to S3
+                    </button>
+                    <button class="btn btn-outline" id="ask-btn" onclick="askQuestion()" disabled>
+                        Ask AI
+                    </button>
+                </div>
+
+                <div class="s3-result" id="audio-s3-result">
+                    <div class="label">✅ Audio saved to S3</div>
+                    <div class="key" id="audio-s3-key"></div>
+                    <div class="meta" id="audio-s3-meta"></div>
+                </div>
+
+                <div class="api-result" id="voice-api-result">
+                    <div class="q" id="voice-question-text"></div>
+                    <div class="a" id="voice-answer-text"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════════ TAB 3: WEATHER ════════════════ -->
+        <div id="tab-weather" class="tab-panel">
+            <div class="card">
+                <h2>Weather-Based Farming Advice</h2>
+
+                <div class="field-row">
+                    <div class="field">
+                        <label>Latitude</label>
+                        <input type="number" id="lat" value="33.6" step="0.01">
+                    </div>
+                    <div class="field">
+                        <label>Longitude</label>
+                        <input type="number" id="lon" value="71.5" step="0.01">
+                    </div>
+                </div>
+
+                <div class="field-row">
+                    <div class="field">
+                        <label>Crop Type</label>
+                        <input type="text" id="crop-type" value="wheat" placeholder="e.g. wheat, rice, corn">
+                    </div>
+                    <div class="field">
+                        <label>Use my location</label>
+                        <button class="btn btn-outline" style="width:100%;margin-top:1px" onclick="getLocation()">
+                            Detect GPS
+                        </button>
+                    </div>
+                </div>
+
+                <button class="btn btn-primary" onclick="getWeatherAdvice()">
+                    Get Farming Advice
+                </button>
+
+                <div class="api-result" id="weather-api-result">
+                    <div class="q">Current Weather</div>
+                    <div class="a" id="weather-summary" style="font-family:monospace;font-size:13px;margin-bottom:12px">
+                    </div>
+                    <div class="q">Farming Tips</div>
+                    <div class="a" id="weather-advice-text"></div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <footer>Files are stored in S3 bucket: <strong>farmer-audio-pic-store-bucket</strong></footer>
+
+    <script>
+        // ════════════════════════════════════════════
+        // AWS CONFIG — your exact Cognito credentials
+        // ════════════════════════════════════════════
+        AWS.config.region = 'eu-north-1';
+        AWS.config.credentials = new AWS.CognitoIdentityCredentials({
+            IdentityPoolId: 'eu-north-1:12cec621-5bcf-4817-b607-d5028e785484'
+        });
+        const s3 = new AWS.S3({ apiVersion: '2006-03-01' });
+        const BUCKET_NAME = 'farmer-audio-pic-store-bucket';
+
+        // API Gateway base URL — replace with your deployed URL
+        const API_BASE = 'https://pdknb93ci5.execute-api.eu-north-1.amazonaws.com/prod';
+
+        // ════════════════════════════════════════════
+        // STATE
+        // ════════════════════════════════════════════
+        let selectedPhotoFile = null;
+        let uploadedPhotoKey = null;
+        let audioBlob = null;
+        let uploadedAudioKey = null;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let recordInterval = null;
+        let recordSeconds = 0;
+        let analyserNode = null;
+        let animFrame = null;
+
+        // ════════════════════════════════════════════
+        // UI HELPERS
+        // ════════════════════════════════════════════
+        function showStatus(msg, type = 'info') {
+            const b = document.getElementById('status-banner');
+            b.textContent = msg;
+            b.className = type;
+            setTimeout(() => { b.className = ''; }, 4000);
+        }
+
+        function setProgress(id, pct, label) {
+            const wrap = document.getElementById(id + '-progress');
+            const fill = document.getElementById(id + '-progress-fill');
+            const lbl = document.getElementById(id + '-progress-label');
+            if (pct === null) {
+                wrap.classList.remove('show');
+            } else {
+                wrap.classList.add('show');
+                fill.style.width = pct + '%';
+                lbl.textContent = label;
+            }
+        }
+
+        function showS3Result(type, key, size) {
+            const box = document.getElementById(type + '-s3-result');
+            const keyEl = document.getElementById(type + '-s3-key');
+            const meta = document.getElementById(type + '-s3-meta');
+            keyEl.textContent = `s3://${BUCKET_NAME}/${key}`;
+            meta.textContent = `Size: ${(size / 1024).toFixed(1)} KB  •  Region: eu-north-1`;
+            box.classList.add('show');
+        }
+
+        function switchTab(name) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab-' + name).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        // ════════════════════════════════════════════
+        // PHOTO UPLOAD → S3
+        // ════════════════════════════════════════════
+        function onPhotoSelected(e) {
+            selectedPhotoFile = e.target.files[0];
+            if (!selectedPhotoFile) return;
+
+            document.getElementById('photo-filename').textContent = selectedPhotoFile.name;
+
+            const reader = new FileReader();
+            reader.onload = ev => {
+                const img = document.getElementById('photo-preview');
+                img.src = ev.target.result;
+                img.style.display = 'block';
+            };
+            reader.readAsDataURL(selectedPhotoFile);
+
+            document.getElementById('upload-photo-btn').disabled = false;
+            document.getElementById('photo-s3-result').classList.remove('show');
+            document.getElementById('crop-api-result').classList.remove('show');
+            uploadedPhotoKey = null;
+            document.getElementById('analyze-btn').disabled = true;
+        }
+
+        function uploadPhoto() {
+            if (!selectedPhotoFile) return;
+
+            const ext = selectedPhotoFile.name.split('.').pop();
+            const key = `photos/${Date.now()}_crop.${ext}`;
+
+            setProgress('photo', 0, 'Preparing upload...');
+            document.getElementById('upload-photo-btn').disabled = true;
+
+            // Refresh Cognito credentials then upload
+            AWS.config.credentials.refresh(err => {
+                if (err) { showStatus('Auth error: ' + err.message, 'error'); return; }
+
+                const params = {
+                    Bucket: BUCKET_NAME,
+                    Key: key,
+                    Body: selectedPhotoFile,
+                    ContentType: selectedPhotoFile.type
+                };
+
+                s3.upload(params)
+                    .on('httpUploadProgress', evt => {
+                        const pct = Math.round((evt.loaded / evt.total) * 100);
+                        setProgress('photo', pct, `Uploading... ${pct}%`);
+                    })
+                    .send((err, data) => {
+                        if (err) {
+                            showStatus('Upload failed: ' + err.message, 'error');
+                            setProgress('photo', null);
+                            document.getElementById('upload-photo-btn').disabled = false;
+                            return;
+                        }
+                        uploadedPhotoKey = key;
+                        setProgress('photo', 100, 'Upload complete!');
+                        setTimeout(() => setProgress('photo', null), 1500);
+                        showS3Result('photo', key, selectedPhotoFile.size);
+                        showStatus('Photo saved to S3 successfully!', 'success');
+                        document.getElementById('analyze-btn').disabled = false;
+                    });
+            });
+        }
+
+        // ════════════════════════════════════════════
+        // ANALYZE PHOTO via API Gateway → Lambda
+        // ════════════════════════════════════════════
+        async function analyzePhoto() {
+            if (!uploadedPhotoKey) return;
+            const btn = document.getElementById('analyze-btn');
+            btn.disabled = true;
+            btn.textContent = 'Analyzing...';
+            document.getElementById('crop-api-result').classList.remove('show');
+            const API_Base = "https://8w81kjmf2b.execute-api.eu-north-1.amazonaws.com/prod"
+            try {
+                const res = await fetch(`${API_Base}/analyze-crop`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fileKey: uploadedPhotoKey, bucket: BUCKET_NAME })
+                });
+                const data = await res.json();
+                document.getElementById('crop-analysis-text').textContent = data.analysis || data.error;
+                document.getElementById('crop-api-result').classList.add('show');
+                showStatus('Analysis complete!', 'success');
+            } catch (e) {
+                showStatus('API error: ' + e.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Analyze Crop';
+            }
+        }
+
+        // ════════════════════════════════════════════
+        // AUDIO RECORDING
+        // ════════════════════════════════════════════
+        async function toggleRecord() {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        }
+
+        async function startRecording() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioChunks = [];
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+
+                mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+                mediaRecorder.onstop = () => {
+                    audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    stream.getTracks().forEach(t => t.stop());
+                    cancelAnimationFrame(animFrame);
+                    drawFlatWave();
+                    document.getElementById('upload-audio-btn').disabled = false;
+                    document.getElementById('record-status').textContent =
+                        `Recording saved (${(audioBlob.size / 1024).toFixed(1)} KB) — ready to upload`;
+                };
+
+                mediaRecorder.start(100);
+                recordSeconds = 0;
+                recordInterval = setInterval(() => {
+                    recordSeconds++;
+                    const m = String(Math.floor(recordSeconds / 60)).padStart(2, '0');
+                    const s = String(recordSeconds % 60).padStart(2, '0');
+                    document.getElementById('record-timer').textContent = `${m}:${s}`;
+                }, 1000);
+
+                document.getElementById('record-btn').classList.add('recording');
+                document.getElementById('record-btn').textContent = '⏹️';
+                document.getElementById('record-status').textContent = 'Recording... tap to stop';
+                document.getElementById('record-timer').textContent = '00:00';
+
+                // Waveform visualizer
+                const ctx2 = new AudioContext();
+                const source = ctx2.createMediaStreamSource(stream);
+                analyserNode = ctx2.createAnalyser();
+                analyserNode.fftSize = 256;
+                source.connect(analyserNode);
+                const canvas = document.getElementById('waveform');
+                canvas.style.display = 'block';
+                drawWave(canvas, analyserNode);
+
+            } catch (e) {
+                showStatus('Microphone error: ' + e.message, 'error');
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder) mediaRecorder.stop();
+            clearInterval(recordInterval);
+            document.getElementById('record-btn').classList.remove('recording');
+            document.getElementById('record-btn').textContent = '🎙️';
+            document.getElementById('record-timer').textContent = '';
+        }
+
+        function drawWave(canvas, analyser) {
+            const ctx = canvas.getContext('2d');
+            const buf = new Uint8Array(analyser.frequencyBinCount);
+            function frame() {
+                animFrame = requestAnimationFrame(frame);
+                analyser.getByteTimeDomainData(buf);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.strokeStyle = '#2d6a4f';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                buf.forEach((v, i) => {
+                    const x = (i / buf.length) * canvas.width;
+                    const y = (v / 128.0) * (canvas.height / 2);
+                    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+            }
+            frame();
+        }
+
+        function drawFlatWave() {
+            const canvas = document.getElementById('waveform');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#b7c9b0';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height / 2);
+            ctx.lineTo(canvas.width, canvas.height / 2);
+            ctx.stroke();
+        }
+
+        // ════════════════════════════════════════════
+        // AUDIO UPLOAD → S3
+        // ════════════════════════════════════════════
+        function uploadAudio() {
+            if (!audioBlob) return;
+
+            const key = `audio/${Date.now()}_question.webm`;
+            setProgress('audio', 0, 'Preparing audio upload...');
+            document.getElementById('upload-audio-btn').disabled = true;
+
+            AWS.config.credentials.refresh(err => {
+                if (err) { showStatus('Auth error: ' + err.message, 'error'); return; }
+
+                const params = {
+                    Bucket: BUCKET_NAME,
+                    Key: key,
+                    Body: audioBlob,
+                    ContentType: 'audio/webm'
+                };
+
+                s3.upload(params)
+                    .on('httpUploadProgress', evt => {
+                        const pct = Math.round((evt.loaded / evt.total) * 100);
+                        setProgress('audio', pct, `Uploading audio... ${pct}%`);
+                    })
+                    .send((err, data) => {
+                        if (err) {
+                            showStatus('Audio upload failed: ' + err.message, 'error');
+                            setProgress('audio', null);
+                            document.getElementById('upload-audio-btn').disabled = false;
+                            return;
+                        }
+                        uploadedAudioKey = key;
+                        setProgress('audio', 100, 'Audio upload complete!');
+                        setTimeout(() => setProgress('audio', null), 1500);
+                        showS3Result('audio', key, audioBlob.size);
+                        showStatus('Audio saved to S3!', 'success');
+                        document.getElementById('ask-btn').disabled = false;
+                    });
+            });
+        }
+
+        // ════════════════════════════════════════════
+        // ASK AI via API Gateway → Lambda
+        // ════════════════════════════════════════════
+        async function askQuestion() {
+            if (!uploadedAudioKey) return;
+            const btn = document.getElementById('ask-btn');
+            btn.disabled = true;
+            btn.textContent = 'Processing...';
+            document.getElementById('voice-api-result').classList.remove('show');
+
+            try {
+                const res = await fetch(`${API_BASE}/voice-question`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fileKey: uploadedAudioKey, bucket: BUCKET_NAME })
+                });
+                const data = await res.json();
+                document.getElementById('voice-question-text').textContent = 'You asked: ' + (data.question || '');
+                document.getElementById('voice-answer-text').textContent = data.answer || data.error;
+                document.getElementById('voice-api-result').classList.add('show');
+                showStatus('Answer ready!', 'success');
+            } catch (e) {
+                showStatus('API error: ' + e.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Ask AI';
+            }
+        }
+
+        // ════════════════════════════════════════════
+        // WEATHER ADVICE
+        // ════════════════════════════════════════════
+
+        async function getWeatherAdvice() {
+            const lat = document.getElementById('lat').value;
+            const lon = document.getElementById('lon').value;
+            const crop = document.getElementById('crop-type').value;
+            document.getElementById('weather-api-result').classList.remove('show');
+
+            try {
+                const API_BaseW = "https://c3q7t5d2ga.execute-api.eu-north-1.amazonaws.com/prod"
+                const res = await fetch(
+                    `${API_BaseW}/weather-advice?lat=${lat}&lon=${lon}&crop=${encodeURIComponent(crop)}`
+                );
+                const data = await res.json();
+                document.getElementById('weather-summary').textContent = data.weather || '';
+                document.getElementById('weather-advice-text').textContent = data.advice || data.error;
+                document.getElementById('weather-api-result').classList.add('show');
+                showStatus('Weather advice ready!', 'success');
+            } catch (e) {
+                showStatus('API error: ' + e.message, 'error');
+            }
+        }
+
+        function getLocation() {
+            if (!navigator.geolocation) { showStatus('GPS not supported', 'error'); return; }
+            navigator.geolocation.getCurrentPosition(pos => {
+                document.getElementById('lat').value = pos.coords.latitude.toFixed(4);
+                document.getElementById('lon').value = pos.coords.longitude.toFixed(4);
+                showStatus('Location detected!', 'success');
+            }, () => showStatus('Could not get location', 'error'));
+        }
+    </script>
+</body>
+
+</html>
